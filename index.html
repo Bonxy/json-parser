@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSON Parser</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        // Lucide icons as inline SVG components
+        const AlertCircle = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+        );
+        
+        const CheckCircle = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+        );
+        
+        const Copy = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+        );
+        
+        const Download = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+        );
+
+        function JsonParser() {
+          const [input, setInput] = useState('');
+          const [parsed, setParsed] = useState(null);
+          const [error, setError] = useState(null);
+          const [expandedPaths, setExpandedPaths] = useState(new Set(['root']));
+          const [leftWidth, setLeftWidth] = useState(40);
+          const [isDragging, setIsDragging] = useState(false);
+
+          useEffect(() => {
+            parseJson(input);
+          }, [input]);
+
+          useEffect(() => {
+            const handleMouseMove = (e) => {
+              if (!isDragging) return;
+              const newWidth = (e.clientX / window.innerWidth) * 100;
+              if (newWidth > 20 && newWidth < 80) {
+                setLeftWidth(newWidth);
+              }
+            };
+
+            const handleMouseUp = () => {
+              setIsDragging(false);
+            };
+
+            if (isDragging) {
+              document.addEventListener('mousemove', handleMouseMove);
+              document.addEventListener('mouseup', handleMouseUp);
+            }
+
+            return () => {
+              document.removeEventListener('mousemove', handleMouseMove);
+              document.removeEventListener('mouseup', handleMouseUp);
+            };
+          }, [isDragging]);
+
+          const parseJson = (text) => {
+            try {
+              const result = JSON.parse(text);
+              setParsed(result);
+              setError(null);
+              
+              const allPaths = new Set(['root']);
+              const collectPaths = (obj, path) => {
+                if (obj && typeof obj === 'object') {
+                  Object.keys(obj).forEach(key => {
+                    const newPath = `${path}.${key}`;
+                    allPaths.add(newPath);
+                    collectPaths(obj[key], newPath);
+                  });
+                }
+              };
+              collectPaths(result, 'root');
+              setExpandedPaths(allPaths);
+            } catch (e) {
+              setError(e.message);
+              setParsed(null);
+            }
+          };
+
+          const toggleExpand = (path) => {
+            const newExpanded = new Set(expandedPaths);
+            if (newExpanded.has(path)) {
+              newExpanded.delete(path);
+            } else {
+              newExpanded.add(path);
+            }
+            setExpandedPaths(newExpanded);
+          };
+
+          const expandAll = () => {
+            const allPaths = new Set(['root']);
+            const collectPaths = (obj, path) => {
+              if (obj && typeof obj === 'object') {
+                Object.keys(obj).forEach(key => {
+                  const newPath = `${path}.${key}`;
+                  allPaths.add(newPath);
+                  collectPaths(obj[key], newPath);
+                });
+              }
+            };
+            if (parsed) collectPaths(parsed, 'root');
+            setExpandedPaths(allPaths);
+          };
+
+          const collapseAll = () => {
+            setExpandedPaths(new Set(['root']));
+          };
+
+          const copyToClipboard = () => {
+            if (parsed) {
+              navigator.clipboard.writeText(JSON.stringify(parsed, null, 2));
+            }
+          };
+
+          const downloadJson = () => {
+            if (parsed) {
+              const blob = new Blob([JSON.stringify(parsed, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'parsed.json';
+              a.click();
+              URL.revokeObjectURL(url);
+            }
+          };
+
+          const renderValue = (value, path) => {
+            const isExpanded = expandedPaths.has(path);
+
+            if (value === null) {
+              return <span className="text-gray-500">null</span>;
+            }
+
+            if (typeof value === 'boolean') {
+              return <span className="text-purple-600 font-semibold">{value.toString()}</span>;
+            }
+
+            if (typeof value === 'number') {
+              return <span className="text-blue-600 font-semibold">{value}</span>;
+            }
+
+            if (typeof value === 'string') {
+              return <span className="text-green-700">"{value}"</span>;
+            }
+
+            if (Array.isArray(value)) {
+              return (
+                <>
+                  <button
+                    onClick={() => toggleExpand(path)}
+                    className="text-gray-600 hover:text-gray-900"
+                  >
+                    {isExpanded ? '▼' : '▶'}
+                  </button>
+                  {isExpanded && (
+                    <div className="ml-3 border-l border-gray-300 pl-2">
+                      {value.map((item, idx) => (
+                        <div key={idx} className="my-0">
+                          {renderValue(item, `${path}.${idx}`)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            }
+
+            if (typeof value === 'object') {
+              const keys = Object.keys(value);
+              return (
+                <>
+                  <button
+                    onClick={() => toggleExpand(path)}
+                    className="text-gray-600 hover:text-gray-900"
+                  >
+                    {isExpanded ? '▼' : '▶'}
+                  </button>
+                  {isExpanded && (
+                    <div className="ml-3 border-l border-gray-300 pl-2">
+                      {keys.map(k => (
+                        <div key={k} className="my-0">
+                          <span className="text-blue-800">"{k}"</span>
+                          <span className="text-gray-400">:</span>
+                          {renderValue(value[k], `${path}.${k}`)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            }
+
+            return <span>{String(value)}</span>;
+          };
+
+          return (
+            <div className="h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-2 flex flex-col">
+              <div className="flex-1 flex gap-0 overflow-hidden">
+                <div className="bg-white rounded-l-lg shadow-sm p-3 flex flex-col" style={{ width: `${leftWidth}%` }}>
+                  <div className="flex items-center justify-between mb-2">
+                    <h2 className="text-xs font-semibold text-gray-700">Input JSON</h2>
+                    <button
+                      onClick={() => setInput('')}
+                      className="text-xs text-gray-500 hover:text-gray-700 underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    className="flex-1 w-full p-2 border border-gray-200 rounded-md font-mono resize-none focus:border-blue-400 focus:outline-none"
+                    style={{ fontSize: '9px' }}
+                    placeholder='{\n  "name": "John Doe",\n  "age": 30,\n  "email": "john@example.com",\n  "address": {\n    "street": "123 Main St",\n    "city": "New York"\n  },\n  "hobbies": ["reading", "coding", "hiking"]\n}'
+                    spellCheck={false}
+                  />
+                  {error && (
+                    <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
+                      <AlertCircle className="w-3 h-3 text-red-500 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-semibold text-red-800">Parse Error</p>
+                        <p className="text-xs text-red-600">{error}</p>
+                      </div>
+                    </div>
+                  )}
+                  {parsed && !error && (
+                    <div className="mt-2 p-2 bg-green-50 border border-green-200 rounded-md flex items-center gap-2">
+                      <CheckCircle className="w-3 h-3 text-green-500" />
+                      <p className="text-xs text-green-800">Valid JSON</p>
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className="w-1 bg-gray-300 hover:bg-blue-400 cursor-col-resize transition-colors relative group"
+                  onMouseDown={() => setIsDragging(true)}
+                >
+                  <div className="absolute inset-y-0 -left-1 -right-1" />
+                </div>
+
+                <div className="bg-white rounded-r-lg shadow-sm p-3 flex flex-col" style={{ width: `${100 - leftWidth}%` }}>
+                  <div className="flex items-center justify-between mb-2">
+                    <h2 className="text-xs font-semibold text-gray-700">Tree View</h2>
+                    {parsed && (
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={expandAll}
+                          className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                        >
+                          Expand All
+                        </button>
+                        <button
+                          onClick={collapseAll}
+                          className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200"
+                        >
+                          Collapse All
+                        </button>
+                        <button
+                          onClick={copyToClipboard}
+                          className="p-1 text-gray-600 hover:text-gray-800"
+                          title="Copy to clipboard"
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={downloadJson}
+                          className="p-1 text-gray-600 hover:text-gray-800"
+                          title="Download JSON"
+                        >
+                          <Download className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 overflow-auto p-2 bg-gray-50 rounded-md border border-gray-200 font-mono" style={{ fontSize: '9px' }}>
+                    {parsed ? (
+                      <div>
+                        {renderValue(parsed, 'root')}
+                      </div>
+                    ) : (
+                      <div className="text-gray-400 text-center pt-20">
+                        {error ? 'Fix the JSON errors to see the tree view' : 'Enter valid JSON to see the tree view'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        ReactDOM.render(<JsonParser />, document.getElementById('root'));
+    </script>
+</body>
+</html>
